@@ -1,0 +1,75 @@
+name: Sync upstream
+
+# Weekly: merge discourse/discourse-topic-thumbnails main into the
+# upstream-sync branch, run the theme test suite on the result, and only
+# move main forward if the tests pass. A merge conflict or a red test run
+# fails this workflow, which emails the repo owner, and main stays put.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge upstream into upstream-sync
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/discourse/discourse-topic-thumbnails.git
+          git fetch upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -B upstream-sync
+          if ! git merge --no-edit upstream/main; then
+            echo "::error::Merge conflict with upstream. Resolve it locally on main and push."
+            git merge --abort
+            exit 1
+          fi
+          git push --force origin upstream-sync
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run theme tests on upstream-sync
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run discourse-theme.yml --ref upstream-sync
+          run_id=""
+          for _ in $(seq 1 30); do
+            sleep 10
+            run_id=$(gh run list --workflow discourse-theme.yml --branch upstream-sync \
+              --event workflow_dispatch --limit 5 --json databaseId,createdAt \
+              --jq "[.[] | select(.createdAt >= \"$started\")][0].databaseId // empty")
+            [ -n "$run_id" ] && break
+          done
+          if [ -z "$run_id" ]; then
+            echo "::error::Could not find the dispatched test run."
+            exit 1
+          fi
+          echo "Watching test run $run_id"
+          gh run watch "$run_id" --interval 30 --exit-status
+
+      - name: Fast-forward main
+        if: steps.merge.outputs.changed == 'true'
+        run: git push origin upstream-sync:main
