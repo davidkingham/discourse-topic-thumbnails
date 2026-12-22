@@ -12,6 +12,10 @@ NPN installs this repo's `main` branch on the forum instead of the upstream comp
   covered by a system spec. Offered upstream as
   [discourse/discourse-topic-thumbnails#101](https://github.com/discourse/discourse-topic-thumbnails/pull/101).
   If that merges, switch NPN back to the upstream component and archive this fork.
+- **Masonry works on very narrow screens.** Upstream works out zero columns when the list is
+  narrower than 300 px (a screen under about 322 px), so every topic lands in the same spot. The fix
+  is in `javascripts/discourse/lib/masonry-calculator.js` (`numColumns`), covered by a system spec.
+  Not offered upstream yet, so check for it before switching back to the upstream component.
 - `about.json` name says "(NPN fork)" so it's easy to tell apart in the admin.
 - `.github/workflows/sync-upstream.yml` and a `workflow_dispatch` trigger on the test workflow.
 

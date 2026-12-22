@@ -36,6 +36,30 @@ RSpec.describe "Topic Thumbnails" do
     expect(page).to have_css(".topic-list-item.masonry-0")
   end
 
+  it "stacks masonry topics in one column when the list is narrower than a column" do
+    theme.update_setting(:default_thumbnail_mode, "masonry")
+    theme.save!
+
+    resize_window(width: 320) do
+      visit "/latest"
+
+      expect(page).to have_css(".topic-list-item.masonry-4")
+
+      list_width, boxes = page.evaluate_script(<<~JS)
+        [
+          document.querySelector(".topic-list").getBoundingClientRect().width,
+          [...document.querySelectorAll(".topic-list-item")].map((item) => {
+            const { top, bottom } = item.getBoundingClientRect();
+            return [top, bottom];
+          }),
+        ]
+      JS
+
+      expect(list_width).to be_between(1, 299)
+      boxes.each_cons(2) { |above, below| expect(below.first).to be >= above.last }
+    end
+  end
+
   context "with enable_outside_topic_lists" do
     fab!(:other_user, :user)
     fab!(:private_message) { Fabricate(:private_message_topic, user: other_user, recipient: user) }
