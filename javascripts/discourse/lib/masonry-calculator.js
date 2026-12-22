@@ -17,8 +17,10 @@ export default class MasonryCalculator {
   }
 
   get numColumns() {
-    return Math.floor(
-      this.masonryContainerWidth / this.masonryTargetColumnWidth
+    // A list narrower than the target width still needs one column
+    return Math.max(
+      1,
+      Math.floor(this.masonryContainerWidth / this.masonryTargetColumnWidth)
     );
   }
 
